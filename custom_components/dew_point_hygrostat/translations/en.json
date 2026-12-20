@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create Dew Point Hygrostat",
+        "description": "Control a humidifier or dehumidifier switch from a dew point sensor instead of a relative humidity sensor.",
+        "data": {
+          "name": "Name",
+          "device_class": "Device class",
+          "target_sensor": "Dew point sensor",
+          "humidifier": "Actuator switch",
+          "target_dew_point": "Initial target dew point",
+          "min_dew_point": "Minimum target dew point",
+          "max_dew_point": "Maximum target dew point",
+          "dew_point_step": "Setpoint step",
+          "dry_tolerance": "Dry tolerance",
+          "wet_tolerance": "Wet tolerance",
+          "min_cycle_duration": "Minimum cycle duration",
+          "keep_alive": "Keep-alive interval",
+          "sensor_stale_duration": "Sensor stale timeout",
+          "humidity_sensor": "Relative humidity sensor (optional)",
+          "temperature_sensor": "Room temperature sensor (optional, enables RH dial bridging)",
+          "away_dew_point": "Away mode dew point (optional)",
+          "comfort_dew_point": "Comfort mode dew point (optional)",
+          "home_dew_point": "Home mode dew point (optional)",
+          "sleep_dew_point": "Sleep mode dew point (optional)",
+          "eco_dew_point": "Eco mode dew point (optional)",
+          "boost_dew_point": "Boost mode dew point (optional)"
+        },
+        "data_description": {
+          "target_sensor": "Sensor reporting current room dew point (°C or °F).",
+          "humidifier": "Switch, fan, or input_boolean controlling the humidifier or dehumidifier.",
+          "dry_tolerance": "Minimum dew point drop below target before switching ON (humidifier) or OFF (dehumidifier).",
+          "wet_tolerance": "Minimum dew point rise above target before switching OFF (humidifier) or ON (dehumidifier).",
+          "min_cycle_duration": "Minimum time the switch must stay in its current state before automatic toggling.",
+          "sensor_stale_duration": "Turns off the switch safely if the dew point sensor stops updating for this duration."
+        }
+      }
+    },
+    "error": {
+      "invalid_range": "Minimum dew point must be lower than maximum dew point.",
+      "target_out_of_range": "Target dew point must be within the configured minimum and maximum range.",
+      "same_entity": "Dew point sensor and actuator switch cannot be the same entity."
+    },
+    "abort": {
+      "already_configured": "A Dew Point Hygrostat with this sensor and switch is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure Dew Point Hygrostat",
+        "description": "Update dew point bounds, tolerances, cycle protection timers, optional sensors, and presets.",
+        "data": {
+          "min_dew_point": "Minimum target dew point",
+          "max_dew_point": "Maximum target dew point",
+          "dew_point_step": "Setpoint step",
+          "dry_tolerance": "Dry tolerance",
+          "wet_tolerance": "Wet tolerance",
+          "min_cycle_duration": "Minimum cycle duration",
+          "keep_alive": "Keep-alive interval",
+          "sensor_stale_duration": "Sensor stale timeout",
+          "humidity_sensor": "Relative humidity sensor (optional)",
+          "temperature_sensor": "Room temperature sensor (optional, enables RH dial bridging)",
+          "away_dew_point": "Away mode dew point (optional)",
+          "comfort_dew_point": "Comfort mode dew point (optional)",
+          "home_dew_point": "Home mode dew point (optional)",
+          "sleep_dew_point": "Sleep mode dew point (optional)",
+          "eco_dew_point": "Eco mode dew point (optional)",
+          "boost_dew_point": "Boost mode dew point (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_range": "Minimum dew point must be lower than maximum dew point.",
+      "target_out_of_range": "Target dew point must be within the configured minimum and maximum range."
+    }
+  },
+  "selector": {
+    "device_class": {
+      "options": {
+        "humidifier": "Humidifier",
+        "dehumidifier": "Dehumidifier"
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "target_dew_point": {
+        "name": "Target dew point"
+      }
+    },
+    "sensor": {
+      "dew_point_delta": {
+        "name": "Dew point delta"
+      }
+    }
+  }
+}

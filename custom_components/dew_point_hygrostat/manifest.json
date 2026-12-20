@@ -1,0 +1,11 @@
+{
+  "domain": "dew_point_hygrostat",
+  "name": "Dew Point Hygrostat",
+  "codeowners": ["@HarpalPannu"],
+  "config_flow": true,
+  "documentation": "https://github.com/HarpalPannu/dew-point-hygrostat",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/HarpalPannu/dew-point-hygrostat/issues",
+  "version": "1.0.0"
+}
