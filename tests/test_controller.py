@@ -269,7 +269,7 @@ class TestControllerLifecycle(unittest.TestCase):
                 "dry_tolerance": 0.5,
                 "wet_tolerance": 0.5,
                 "min_cycle_duration": {"minutes": 2, "seconds": 30},
-                "sleep_dew_point": 11.0,
+                "away_dew_point": 11.0,
             },
         )
         ctrl = DewPointController(hass, entry)
@@ -282,9 +282,9 @@ class TestControllerLifecycle(unittest.TestCase):
         self.assertEqual(len(hass.services.calls), 1)
         self.assertEqual(hass.services.calls[0][1], "turn_on")
 
-        # Presets save/restore target dew point
-        asyncio.run(ctrl.async_set_mode("sleep"))
-        self.assertEqual(ctrl.mode, "sleep")
+        # Presets save/restore target dew point (only away preset supported)
+        asyncio.run(ctrl.async_set_mode("away"))
+        self.assertEqual(ctrl.mode, "away")
         self.assertEqual(ctrl.target_dew_point, 11.0)
         self.assertEqual(ctrl.saved_target_dew_point, 12.0)
 
@@ -390,9 +390,12 @@ class TestMetadataJson(unittest.TestCase):
             with self.subTest(file=str(rel)):
                 json.loads(rel.read_text(encoding="utf-8"))
 
+        from custom_components.dew_point_hygrostat.const import PRESET_MODES
+
         manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["integration_type"], "device")
-        self.assertEqual(manifest["version"], "3.1.0")
+        self.assertEqual(manifest["version"], "3.2.0")
+        self.assertEqual(list(PRESET_MODES.keys()), ["away"])
 
 
 class TestClimateDialEntity(unittest.TestCase):

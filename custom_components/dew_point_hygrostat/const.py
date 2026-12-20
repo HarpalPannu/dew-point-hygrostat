@@ -34,11 +34,6 @@ CONF_LOW_WATER_THRESHOLD = "low_water_threshold"
 
 PRESET_MODES: dict[str, str] = {
     "away": "away_dew_point",
-    "comfort": "comfort_dew_point",
-    "home": "home_dew_point",
-    "sleep": "sleep_dew_point",
-    "eco": "eco_dew_point",
-    "boost": "boost_dew_point",
 }
 
 DEFAULT_NAME = "Dew Point Hygrostat"

@@ -6,7 +6,7 @@ Controlling moisture by dew point tracks absolute indoor moisture content regard
 
 ## Features
 
-- **Native Humidifier Entity (`humidifier.*`)**: Full Home Assistant humidifier/dehumidifier support (`on`, `off`, `humidifying`, `drying`, `idle`) with optional preset modes (`away`, `comfort`, `home`, `sleep`, `eco`, `boost`).
+- **Single Native `°C` / `°F` Dial (`climate.*`)**: Native Home Assistant circular dial displaying and controlling target dew point directly in `°C` / `°F` (`0.5°` step, `Off` / `Auto`) with optional `away` preset mode.
 - **True Dew Point Setpoint Entity (`number.*`)**: Dedicated slider `number` entity calibrated in `°C` / `°F` with configurable `min`, `max`, and `step` (`0.5°C` default), plus service `dew_point_hygrostat.set_target_dew_point`.
 - **Built-in Water Tank Tracking**:
   - Automatically tracks real actuator `on` runtime accurately (no phantom counting during Zigbee transition delays) and persists across Home Assistant restarts via `.storage`.

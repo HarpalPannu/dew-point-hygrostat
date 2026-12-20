@@ -23,12 +23,7 @@
           "enable_tank_tracking": "Enable built-in water tank tracking",
           "tank_capacity_hours": "Water tank runtime capacity",
           "low_water_threshold": "Low water alert threshold",
-          "away_dew_point": "Away mode dew point (optional)",
-          "comfort_dew_point": "Comfort mode dew point (optional)",
-          "home_dew_point": "Home mode dew point (optional)",
-          "sleep_dew_point": "Sleep mode dew point (optional)",
-          "eco_dew_point": "Eco mode dew point (optional)",
-          "boost_dew_point": "Boost mode dew point (optional)"
+          "away_dew_point": "Away mode dew point (optional)"
         },
         "data_description": {
           "target_sensor": "Sensor reporting current room dew point (°C or °F).",
@@ -71,12 +66,7 @@
           "enable_tank_tracking": "Enable built-in water tank tracking",
           "tank_capacity_hours": "Water tank runtime capacity",
           "low_water_threshold": "Low water alert threshold",
-          "away_dew_point": "Away mode dew point (optional)",
-          "comfort_dew_point": "Comfort mode dew point (optional)",
-          "home_dew_point": "Home mode dew point (optional)",
-          "sleep_dew_point": "Sleep mode dew point (optional)",
-          "eco_dew_point": "Eco mode dew point (optional)",
-          "boost_dew_point": "Boost mode dew point (optional)"
+          "away_dew_point": "Away mode dew point (optional)"
         }
       }
     },

@@ -58,6 +58,11 @@ _OPTIONAL_CLEARABLE = (
     CONF_HUMIDITY_SENSOR,
     CONF_TEMPERATURE_SENSOR,
     *PRESET_MODES.values(),
+    "comfort_dew_point",
+    "home_dew_point",
+    "sleep_dew_point",
+    "eco_dew_point",
+    "boost_dew_point",
 )
 
 
