@@ -76,6 +76,8 @@ ATTR_WET_TOLERANCE = "wet_tolerance"
 ATTR_TARGET_SENSOR = "target_sensor"
 ATTR_HUMIDIFIER_SWITCH = "humidifier_switch"
 ATTR_TARGET_DEW_POINT_ENTITY_ID = "target_dew_point_entity_id"
+ATTR_TARGET_HUMIDITY = "target_humidity"
+ATTR_TARGET_HUMIDITY_ENTITY_ID = "target_humidity_entity_id"
 ATTR_CLIMATE_ENTITY_ID = "climate_entity_id"
 ATTR_SAVED_TARGET_DEW_POINT = "saved_target_dew_point"
 

@@ -25,6 +25,8 @@ async def async_setup_entry(
     """Set up Dew Point Hygrostat sensors."""
     controller = entry.runtime_data
     entities: list[SensorEntity] = [DewPointDeltaSensor(controller, entry.entry_id)]
+    if controller.temperature_sensor is not None:
+        entities.append(DewPointTargetHumiditySensor(controller, entry.entry_id))
     if controller.tank_tracking_enabled:
         entities.extend(
             [
@@ -80,6 +82,40 @@ class DewPointDeltaSensor(_BaseDewPointSensor):
         if c.current_dew_point is None:
             return None
         return round(c.current_dew_point - c.target_dew_point, 2)
+
+
+class DewPointTargetHumiditySensor(_BaseDewPointSensor):
+    """Reports equivalent target relative humidity (%) at current room temperature."""
+
+    _attr_translation_key = "target_humidity"
+    _attr_name = "Target humidity"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_device_class = SensorDeviceClass.HUMIDITY
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:water-percent"
+
+    def __init__(self, controller: DewPointController, entry_id: str) -> None:
+        super().__init__(controller, f"{entry_id}_target_humidity")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._controller.target_humidity_entity_id = self.entity_id
+        self._controller.notify_listeners()
+
+    @property
+    def native_value(self) -> float | None:
+        return self._controller.target_humidity_pct
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        c = self._controller
+        return {
+            "target_dew_point": c.target_dew_point,
+            "dew_point_unit": c.dew_point_unit,
+            "current_temperature": c.current_temperature,
+            "temperature_unit": c.temperature_unit,
+        }
 
 
 class DewPointWaterLevelSensor(_BaseDewPointSensor):

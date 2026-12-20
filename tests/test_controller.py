@@ -392,7 +392,7 @@ class TestMetadataJson(unittest.TestCase):
 
         manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["integration_type"], "device")
-        self.assertEqual(manifest["version"], "3.0.0")
+        self.assertEqual(manifest["version"], "3.1.0")
 
 
 class TestClimateDialEntity(unittest.TestCase):
@@ -441,6 +441,42 @@ class TestClimateDialEntity(unittest.TestCase):
         self.assertFalse(ctrl.is_on)
         self.assertEqual(ent.hvac_mode, "off")
         self.assertEqual(ent.hvac_action, "off")
+
+    def test_target_humidity_from_dew_point_and_temperature(self):
+        states = {
+            "sensor.air_s3_dew_point": _FakeState("10.8", {"unit_of_measurement": "°C"}),
+            "sensor.air_s3_temperature": _FakeState("24.0", {"unit_of_measurement": "°C"}),
+            "switch.humidifier_plug": _FakeState("off"),
+        }
+        hass = _DummyHass(states)
+        entry = _FakeEntry(
+            entry_id="target_rh_test",
+            data={
+                "name": "Dew Point Humidifier",
+                "device_class": "humidifier",
+                "target_sensor": "sensor.air_s3_dew_point",
+                "humidifier": "switch.humidifier_plug",
+            },
+            options={
+                "target_dew_point": 11.0,
+                "min_dew_point": 4.0,
+                "max_dew_point": 22.0,
+                "dew_point_step": 0.5,
+                "temperature_sensor": "sensor.air_s3_temperature",
+            },
+        )
+        ctrl = DewPointController(hass, entry)
+        asyncio.run(ctrl.async_start())
+        # At 24.0°C, 11.0°C dew point corresponds to ~44.0% RH
+        self.assertIsNotNone(ctrl.target_humidity_pct)
+        self.assertGreater(ctrl.target_humidity_pct, 43.0)
+        self.assertLess(ctrl.target_humidity_pct, 45.5)
+
+        # Cooler room (20.0°C) raises equivalent target RH% for same 11.0°C dew point
+        states["sensor.air_s3_temperature"] = _FakeState("20.0", {"unit_of_measurement": "°C"})
+        ctrl._sync_from_states()
+        self.assertGreater(ctrl.target_humidity_pct, 55.0)
+        self.assertLess(ctrl.target_humidity_pct, 58.0)
 
 
 if __name__ == "__main__":

@@ -286,6 +286,7 @@ class DewPointController:
         self.humidifier_entity_id: str | None = None
         self.climate_entity_id: str | None = None
         self.target_number_entity_id: str | None = None
+        self.target_humidity_entity_id: str | None = None
         self.water_level_entity_id: str | None = None
         self.water_hours_left_entity_id: str | None = None
         self.tank_runtime_entity_id: str | None = None
@@ -360,6 +361,15 @@ class DewPointController:
     def is_low_water(self) -> bool:
         """Return True when remaining water percentage is at or below threshold."""
         return self.water_level_pct <= self.low_water_threshold
+
+    @property
+    def target_humidity_pct(self) -> float | None:
+        """Return equivalent relative humidity (%) for target_dew_point at current air temperature."""
+        if self.temperature_sensor is None or self.current_temperature is None:
+            return None
+        dp_c = to_celsius(self.target_dew_point, self.dew_point_unit)
+        t_c = to_celsius(self.current_temperature, self.temperature_unit)
+        return round(clamp(magnus_rh_from_dew_point(dp_c, t_c), 0.0, 100.0), 1)
 
     def _schedule_save(self) -> None:
         """Schedule storage persistence asynchronously when supported by hass."""

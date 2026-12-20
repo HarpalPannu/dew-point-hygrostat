@@ -103,6 +103,9 @@
       "dew_point_delta": {
         "name": "Dew point delta"
       },
+      "target_humidity": {
+        "name": "Target humidity"
+      },
       "water_level": {
         "name": "Water level"
       },

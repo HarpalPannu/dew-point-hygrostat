@@ -37,6 +37,8 @@ from .const import (
     ATTR_TANK_RUNTIME_HOURS,
     ATTR_TANK_TRACKING_ENABLED,
     ATTR_TARGET_DEW_POINT,
+    ATTR_TARGET_HUMIDITY,
+    ATTR_TARGET_HUMIDITY_ENTITY_ID,
     ATTR_TARGET_SENSOR,
     ATTR_WATER_HOURS_LEFT,
     ATTR_WATER_HOURS_LEFT_ENTITY_ID,
@@ -173,6 +175,10 @@ class DewPointClimateEntity(ClimateEntity, RestoreEntity):
             ATTR_HUMIDIFIER_SWITCH: c.switch_entity_id,
             ATTR_TANK_TRACKING_ENABLED: c.tank_tracking_enabled,
         }
+        if c.target_humidity_pct is not None:
+            attrs[ATTR_TARGET_HUMIDITY] = c.target_humidity_pct
+        if c.target_humidity_entity_id is not None:
+            attrs[ATTR_TARGET_HUMIDITY_ENTITY_ID] = c.target_humidity_entity_id
         if c.tank_tracking_enabled:
             attrs.update(
                 {

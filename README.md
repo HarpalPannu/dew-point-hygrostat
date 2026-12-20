@@ -33,6 +33,7 @@ For an instance named **Dew Point Humidifier**:
 | `climate.dew_point_humidifier` | Climate | Single native `°C` / `°F` circular dial (`0.5°` step) + dew point & tank attributes |
 | `number.dew_point_humidifier_tank_capacity` | Number *(Config)* | Rated water tank runtime hours (`1.0–72.0 h`) |
 | `sensor.dew_point_humidifier_dew_point_delta` | Sensor | Signed offset (`current_dew_point - target_dew_point`) |
+| `sensor.dew_point_humidifier_target_humidity` | Sensor | Equivalent target relative humidity (`%`) for the active dew point setpoint at current room temperature (created when `temperature_sensor` is set) |
 | `sensor.dew_point_humidifier_water_level` | Sensor | Remaining water level (`%`) |
 | `sensor.dew_point_humidifier_water_hours_left` | Sensor | Estimated hours remaining before empty (`h`) |
 | `sensor.dew_point_humidifier_tank_runtime` | Sensor | Cumulative runtime hours since last refill (`h`) |
