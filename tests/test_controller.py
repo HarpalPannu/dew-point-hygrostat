@@ -87,6 +87,12 @@ def _install_ha_stubs() -> None:
     storage.Store = _InMemoryStore
     ep = types.ModuleType("homeassistant.helpers.entity_platform")
     ep.AddEntitiesCallback = object
+    rs = types.ModuleType("homeassistant.helpers.restore_state")
+
+    class RestoreEntity:
+        pass
+
+    rs.RestoreEntity = RestoreEntity
     comp_pkg = types.ModuleType("homeassistant.components")
     climate_mod = types.ModuleType("homeassistant.components.climate")
 
@@ -130,6 +136,7 @@ def _install_ha_stubs() -> None:
         "homeassistant.helpers.device_registry": dr,
         "homeassistant.helpers.entity_platform": ep,
         "homeassistant.helpers.event": ev,
+        "homeassistant.helpers.restore_state": rs,
         "homeassistant.helpers.storage": storage,
         "homeassistant.util": util,
         "homeassistant.util.dt": dt_mod,
@@ -385,7 +392,7 @@ class TestMetadataJson(unittest.TestCase):
 
         manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["integration_type"], "device")
-        self.assertEqual(manifest["version"], "2.1.0")
+        self.assertEqual(manifest["version"], "3.0.0")
 
 
 class TestClimateDialEntity(unittest.TestCase):
@@ -418,12 +425,12 @@ class TestClimateDialEntity(unittest.TestCase):
         asyncio.run(ctrl.async_start())
         ent = DewPointClimateEntity(ctrl, entry.entry_id)
 
-        self.assertEqual(ent.temperature_unit, "°C")
+        self.assertEqual(ent.native_temperature_unit, "°C")
         self.assertEqual(ent.min_temp, 4.0)
         self.assertEqual(ent.max_temp, 22.0)
         self.assertEqual(ent.target_temperature_step, 0.5)
-        self.assertEqual(ent.current_temperature, 11.2)
-        self.assertEqual(ent.target_temperature, 11.5)
+        self.assertEqual(ent.native_current_temperature, 11.2)
+        self.assertEqual(ent.native_target_temperature, 11.5)
         self.assertEqual(ent.current_humidity, 46)
         self.assertEqual(ent.hvac_mode, "auto")
         self.assertEqual(ent.hvac_action, "idle")

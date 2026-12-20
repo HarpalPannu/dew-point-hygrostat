@@ -4,7 +4,7 @@ set_target_dew_point:
   target:
     entity:
       integration: dew_point_hygrostat
-      domain: humidifier
+      domain: climate
   fields:
     dew_point:
       name: Dew point
@@ -23,7 +23,7 @@ reset_water_tank:
   target:
     entity:
       integration: dew_point_hygrostat
-      domain: humidifier
+      domain: climate
 
 set_tank_state:
   name: Set tank state
@@ -31,7 +31,7 @@ set_tank_state:
   target:
     entity:
       integration: dew_point_hygrostat
-      domain: humidifier
+      domain: climate
   fields:
     runtime_hours:
       name: Runtime hours used

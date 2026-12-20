@@ -6,7 +6,6 @@ from homeassistant.const import Platform
 
 DOMAIN = "dew_point_hygrostat"
 PLATFORMS: list[Platform] = [
-    Platform.HUMIDIFIER,
     Platform.CLIMATE,
     Platform.NUMBER,
     Platform.SENSOR,

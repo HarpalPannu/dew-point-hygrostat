@@ -467,8 +467,8 @@ class DewPointController:
         """Restore power state, target dew point, saved target, and preset mode."""
         if self._storage_loaded or last_state is None:
             return
-        if last_state.state in (STATE_ON, "off"):
-            self.is_on = last_state.state == STATE_ON
+        if last_state.state in (STATE_ON, "auto", "dry", "off"):
+            self.is_on = last_state.state != "off"
         attrs = last_state.attributes or {}
         if (tdp := attrs.get(ATTR_TARGET_DEW_POINT)) is not None:
             try:

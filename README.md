@@ -30,9 +30,7 @@ For an instance named **Dew Point Humidifier**:
 
 | Entity | Platform | Description |
 | :--- | :--- | :--- |
-| `humidifier.dew_point_humidifier` | Humidifier | Main dew-point control entity + tank/target attributes |
-| `climate.dew_point_humidifier_dew_point_dial` | Climate | Native Home Assistant `°C` / `°F` circular dial (`0.5°` step) |
-| `number.dew_point_humidifier_target_dew_point` | Number | Target dew point setpoint slider (`°C` / `°F`) |
+| `climate.dew_point_humidifier` | Climate | Single native `°C` / `°F` circular dial (`0.5°` step) + dew point & tank attributes |
 | `number.dew_point_humidifier_tank_capacity` | Number *(Config)* | Rated water tank runtime hours (`1.0–72.0 h`) |
 | `sensor.dew_point_humidifier_dew_point_delta` | Sensor | Signed offset (`current_dew_point - target_dew_point`) |
 | `sensor.dew_point_humidifier_water_level` | Sensor | Remaining water level (`%`) |
