@@ -394,8 +394,10 @@ class TestMetadataJson(unittest.TestCase):
 
         manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["integration_type"], "device")
-        self.assertEqual(manifest["version"], "3.2.0")
+        self.assertEqual(manifest["version"], "3.3.0")
         self.assertEqual(list(PRESET_MODES.keys()), ["away"])
+        for icon_name in ("icon.png", "icon@2x.png", "dark_icon.png", "dark_icon@2x.png"):
+            self.assertTrue((COMP_DIR / "brand" / icon_name).is_file())
 
 
 class TestClimateDialEntity(unittest.TestCase):
@@ -437,6 +439,11 @@ class TestClimateDialEntity(unittest.TestCase):
         self.assertEqual(ent.current_humidity, 46)
         self.assertEqual(ent.hvac_mode, "auto")
         self.assertEqual(ent.hvac_action, "idle")
+        self.assertEqual(ent.extra_state_attributes["humidifier_state"], "Idle")
+
+        ctrl._switch_is_on = True
+        self.assertEqual(ent.extra_state_attributes["humidifier_state"], "Misting")
+        ctrl._switch_is_on = False
 
         asyncio.run(ent.async_set_temperature(temperature=12.5))
         self.assertEqual(ctrl.target_dew_point, 12.5)
@@ -444,6 +451,7 @@ class TestClimateDialEntity(unittest.TestCase):
         self.assertFalse(ctrl.is_on)
         self.assertEqual(ent.hvac_mode, "off")
         self.assertEqual(ent.hvac_action, "off")
+        self.assertEqual(ent.extra_state_attributes["humidifier_state"], "Off")
 
     def test_target_humidity_from_dew_point_and_temperature(self):
         states = {

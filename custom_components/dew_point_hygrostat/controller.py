@@ -330,6 +330,15 @@ class DewPointController:
         """Return live state of controlled switch/fan entity."""
         return self._switch_is_on
 
+    @property
+    def humidifier_state(self) -> str:
+        """Return clear operating state: Off, Idle, Misting, or Drying."""
+        if not self.is_on:
+            return "Off"
+        if self._switch_is_on:
+            return "Drying" if self.device_class_str == "dehumidifier" else "Misting"
+        return "Idle"
+
     def _current_runtime_seconds(self, now: datetime | None = None) -> float:
         """Compute total elapsed tank runtime seconds without mutating run-start markers."""
         ref_now = now or dt_util.utcnow()

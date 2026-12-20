@@ -22,6 +22,7 @@ from .const import (
     ATTR_DEW_POINT_STEP,
     ATTR_DEW_POINT_UNIT,
     ATTR_DRY_TOLERANCE,
+    ATTR_HUMIDIFIER_STATE,
     ATTR_HUMIDIFIER_SWITCH,
     ATTR_LAST_REFILL,
     ATTR_LAST_REFILL_ENTITY_ID,
@@ -173,6 +174,7 @@ class DewPointClimateEntity(ClimateEntity, RestoreEntity):
             ATTR_WET_TOLERANCE: c.wet_tolerance,
             ATTR_TARGET_SENSOR: c.target_sensor,
             ATTR_HUMIDIFIER_SWITCH: c.switch_entity_id,
+            ATTR_HUMIDIFIER_STATE: c.humidifier_state,
             ATTR_TANK_TRACKING_ENABLED: c.tank_tracking_enabled,
         }
         if c.target_humidity_pct is not None:
