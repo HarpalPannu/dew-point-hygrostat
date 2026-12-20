@@ -284,6 +284,7 @@ class DewPointController:
         self.dew_point_unit: str = UnitOfTemperature.CELSIUS
 
         self.humidifier_entity_id: str | None = None
+        self.climate_entity_id: str | None = None
         self.target_number_entity_id: str | None = None
         self.water_level_entity_id: str | None = None
         self.water_hours_left_entity_id: str | None = None

@@ -61,6 +61,7 @@ def _matching_controllers(hass: HomeAssistant, target_ids: list[str]) -> list[De
             continue
         owned = {
             controller.humidifier_entity_id,
+            controller.climate_entity_id,
             controller.target_number_entity_id,
             controller.tank_capacity_entity_id,
             controller.reset_tank_button_entity_id,

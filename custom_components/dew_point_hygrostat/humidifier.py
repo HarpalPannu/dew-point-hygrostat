@@ -16,6 +16,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import DewPointHygrostatConfigEntry
 from .const import (
+    ATTR_CLIMATE_ENTITY_ID,
     ATTR_CONTROL_MODE,
     ATTR_CURRENT_DEW_POINT,
     ATTR_DEW_POINT_STEP,
@@ -179,6 +180,7 @@ class DewPointHygrostatEntity(HumidifierEntity, RestoreEntity):
             ATTR_TARGET_SENSOR: c.target_sensor,
             ATTR_HUMIDIFIER_SWITCH: c.switch_entity_id,
             ATTR_TARGET_DEW_POINT_ENTITY_ID: c.target_number_entity_id,
+            ATTR_CLIMATE_ENTITY_ID: c.climate_entity_id,
             ATTR_TANK_TRACKING_ENABLED: c.tank_tracking_enabled,
         }
         if c.tank_tracking_enabled:

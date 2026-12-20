@@ -94,6 +94,11 @@
     }
   },
   "entity": {
+    "climate": {
+      "dew_point_dial": {
+        "name": "Dew point dial"
+      }
+    },
     "number": {
       "target_dew_point": {
         "name": "Target dew point"

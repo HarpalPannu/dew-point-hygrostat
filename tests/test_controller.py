@@ -30,6 +30,7 @@ def _install_ha_stubs() -> None:
 
     class Platform:
         HUMIDIFIER = "humidifier"
+        CLIMATE = "climate"
         NUMBER = "number"
         SENSOR = "sensor"
         BUTTON = "button"
@@ -54,7 +55,9 @@ def _install_ha_stubs() -> None:
     const.Platform = Platform
     const.UnitOfTemperature = UnitOfTemperature
     const.ATTR_ENTITY_ID = "entity_id"
+    const.ATTR_TEMPERATURE = "temperature"
     const.CONF_NAME = "name"
+    const.PRECISION_TENTHS = 0.1
     const.SERVICE_TURN_ON = "turn_on"
     const.SERVICE_TURN_OFF = "turn_off"
     const.STATE_ON = "on"
@@ -82,18 +85,50 @@ def _install_ha_stubs() -> None:
     dt_mod.as_utc = lambda d: d.astimezone(timezone.utc) if d.tzinfo else d.replace(tzinfo=timezone.utc)
     storage = types.ModuleType("homeassistant.helpers.storage")
     storage.Store = _InMemoryStore
+    ep = types.ModuleType("homeassistant.helpers.entity_platform")
+    ep.AddEntitiesCallback = object
+    comp_pkg = types.ModuleType("homeassistant.components")
+    climate_mod = types.ModuleType("homeassistant.components.climate")
+
+    class ClimateEntity:
+        pass
+
+    class ClimateEntityFeature:
+        TARGET_TEMPERATURE = 1
+        PRESET_MODE = 16
+        TURN_OFF = 128
+        TURN_ON = 256
+
+    class HVACAction:
+        OFF = "off"
+        IDLE = "idle"
+        DRYING = "drying"
+
+    class HVACMode:
+        OFF = "off"
+        AUTO = "auto"
+        DRY = "dry"
+
+    climate_mod.ClimateEntity = ClimateEntity
+    climate_mod.ClimateEntityFeature = ClimateEntityFeature
+    climate_mod.HVACAction = HVACAction
+    climate_mod.HVACMode = HVACMode
 
     pkg = types.ModuleType("custom_components")
     pkg.__path__ = [str(ROOT / "custom_components")]
     sub = types.ModuleType("custom_components.dew_point_hygrostat")
     sub.__path__ = [str(COMP_DIR)]
+    sub.DewPointHygrostatConfigEntry = object
 
     for name, mod in {
         "homeassistant": ha,
         "homeassistant.const": const,
         "homeassistant.core": core,
+        "homeassistant.components": comp_pkg,
+        "homeassistant.components.climate": climate_mod,
         "homeassistant.helpers": helpers,
         "homeassistant.helpers.device_registry": dr,
+        "homeassistant.helpers.entity_platform": ep,
         "homeassistant.helpers.event": ev,
         "homeassistant.helpers.storage": storage,
         "homeassistant.util": util,
@@ -350,7 +385,55 @@ class TestMetadataJson(unittest.TestCase):
 
         manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["integration_type"], "device")
-        self.assertEqual(manifest["version"], "2.0.0")
+        self.assertEqual(manifest["version"], "2.1.0")
+
+
+class TestClimateDialEntity(unittest.TestCase):
+    def test_climate_dial_exposes_dew_point_in_celsius(self):
+        from custom_components.dew_point_hygrostat.climate import DewPointClimateEntity
+
+        states = {
+            "sensor.air_s3_dew_point": _FakeState("11.24", {"unit_of_measurement": "°C"}),
+            "sensor.air_s3_humidity": _FakeState("45.6", {"unit_of_measurement": "%"}),
+            "switch.humidifier_plug": _FakeState("off"),
+        }
+        hass = _DummyHass(states)
+        entry = _FakeEntry(
+            entry_id="climate_test_entry",
+            data={
+                "name": "Dew Point Humidifier",
+                "device_class": "humidifier",
+                "target_sensor": "sensor.air_s3_dew_point",
+                "humidifier": "switch.humidifier_plug",
+            },
+            options={
+                "target_dew_point": 11.5,
+                "min_dew_point": 4.0,
+                "max_dew_point": 22.0,
+                "dew_point_step": 0.5,
+                "humidity_sensor": "sensor.air_s3_humidity",
+            },
+        )
+        ctrl = DewPointController(hass, entry)
+        asyncio.run(ctrl.async_start())
+        ent = DewPointClimateEntity(ctrl, entry.entry_id)
+
+        self.assertEqual(ent.temperature_unit, "°C")
+        self.assertEqual(ent.min_temp, 4.0)
+        self.assertEqual(ent.max_temp, 22.0)
+        self.assertEqual(ent.target_temperature_step, 0.5)
+        self.assertEqual(ent.current_temperature, 11.2)
+        self.assertEqual(ent.target_temperature, 11.5)
+        self.assertEqual(ent.current_humidity, 46)
+        self.assertEqual(ent.hvac_mode, "auto")
+        self.assertEqual(ent.hvac_action, "idle")
+
+        asyncio.run(ent.async_set_temperature(temperature=12.5))
+        self.assertEqual(ctrl.target_dew_point, 12.5)
+        asyncio.run(ent.async_set_hvac_mode("off"))
+        self.assertFalse(ctrl.is_on)
+        self.assertEqual(ent.hvac_mode, "off")
+        self.assertEqual(ent.hvac_action, "off")
 
 
 if __name__ == "__main__":
