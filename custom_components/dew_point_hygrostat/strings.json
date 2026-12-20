@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Create Dew Point Hygrostat",
-        "description": "Control a humidifier or dehumidifier switch from a dew point sensor instead of a relative humidity sensor.",
+        "description": "Control a humidifier or dehumidifier switch from a dew point sensor with built-in water tank tracking.",
         "data": {
           "name": "Name",
           "device_class": "Device class",
@@ -20,6 +20,9 @@
           "sensor_stale_duration": "Sensor stale timeout",
           "humidity_sensor": "Relative humidity sensor (optional)",
           "temperature_sensor": "Room temperature sensor (optional, enables RH dial bridging)",
+          "enable_tank_tracking": "Enable built-in water tank tracking",
+          "tank_capacity_hours": "Water tank runtime capacity",
+          "low_water_threshold": "Low water alert threshold",
           "away_dew_point": "Away mode dew point (optional)",
           "comfort_dew_point": "Comfort mode dew point (optional)",
           "home_dew_point": "Home mode dew point (optional)",
@@ -33,7 +36,10 @@
           "dry_tolerance": "Minimum dew point drop below target before switching ON (humidifier) or OFF (dehumidifier).",
           "wet_tolerance": "Minimum dew point rise above target before switching OFF (humidifier) or ON (dehumidifier).",
           "min_cycle_duration": "Minimum time the switch must stay in its current state before automatic toggling.",
-          "sensor_stale_duration": "Turns off the switch safely if the dew point sensor stops updating for this duration."
+          "sensor_stale_duration": "Turns off the switch safely if the dew point sensor stops updating for this duration.",
+          "enable_tank_tracking": "Creates water level, hours left, tank runtime, last refill, low water alert, capacity slider, and refill reset button under this device.",
+          "tank_capacity_hours": "Expected continuous runtime hours on a full water tank.",
+          "low_water_threshold": "Remaining water percentage at or below which Low Water alerts turn ON."
         }
       }
     },
@@ -50,7 +56,7 @@
     "step": {
       "init": {
         "title": "Configure Dew Point Hygrostat",
-        "description": "Update dew point bounds, tolerances, cycle protection timers, optional sensors, and presets.",
+        "description": "Update dew point bounds, tolerances, cycle protection timers, water tank tracking, optional sensors, and presets.",
         "data": {
           "min_dew_point": "Minimum target dew point",
           "max_dew_point": "Maximum target dew point",
@@ -62,6 +68,9 @@
           "sensor_stale_duration": "Sensor stale timeout",
           "humidity_sensor": "Relative humidity sensor (optional)",
           "temperature_sensor": "Room temperature sensor (optional, enables RH dial bridging)",
+          "enable_tank_tracking": "Enable built-in water tank tracking",
+          "tank_capacity_hours": "Water tank runtime capacity",
+          "low_water_threshold": "Low water alert threshold",
           "away_dew_point": "Away mode dew point (optional)",
           "comfort_dew_point": "Comfort mode dew point (optional)",
           "home_dew_point": "Home mode dew point (optional)",
@@ -88,11 +97,36 @@
     "number": {
       "target_dew_point": {
         "name": "Target dew point"
+      },
+      "tank_capacity": {
+        "name": "Tank capacity"
       }
     },
     "sensor": {
       "dew_point_delta": {
         "name": "Dew point delta"
+      },
+      "water_level": {
+        "name": "Water level"
+      },
+      "water_hours_left": {
+        "name": "Water hours left"
+      },
+      "tank_runtime": {
+        "name": "Tank runtime"
+      },
+      "last_refill": {
+        "name": "Last refill"
+      }
+    },
+    "button": {
+      "reset_water_tank": {
+        "name": "Reset water tank"
+      }
+    },
+    "binary_sensor": {
+      "low_water": {
+        "name": "Low water"
       }
     }
   }

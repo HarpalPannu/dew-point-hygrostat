@@ -20,13 +20,16 @@ from .const import (
     CONF_DEVICE_CLASS,
     CONF_DEW_POINT_STEP,
     CONF_DRY_TOLERANCE,
+    CONF_ENABLE_TANK_TRACKING,
     CONF_HUMIDIFIER,
     CONF_HUMIDITY_SENSOR,
     CONF_KEEP_ALIVE,
+    CONF_LOW_WATER_THRESHOLD,
     CONF_MAX_DEW_POINT,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_DEW_POINT,
     CONF_SENSOR_STALE_DURATION,
+    CONF_TANK_CAPACITY_HOURS,
     CONF_TARGET_DEW_POINT,
     CONF_TARGET_SENSOR,
     CONF_TEMPERATURE_SENSOR,
@@ -34,13 +37,18 @@ from .const import (
     DEFAULT_DEVICE_CLASS,
     DEFAULT_DEW_POINT_STEP,
     DEFAULT_DRY_TOLERANCE,
+    DEFAULT_LOW_WATER_THRESHOLD,
     DEFAULT_MAX_DEW_POINT,
     DEFAULT_MIN_DEW_POINT,
     DEFAULT_NAME,
+    DEFAULT_TANK_CAPACITY_HOURS,
     DEFAULT_TARGET_DEW_POINT,
     DEFAULT_WET_TOLERANCE,
     DOMAIN,
+    MAX_TANK_CAPACITY_HOURS,
+    MIN_TANK_CAPACITY_HOURS,
     PRESET_MODES,
+    STEP_TANK_CAPACITY_HOURS,
 )
 
 _OPTIONAL_CLEARABLE = (
@@ -146,6 +154,41 @@ def _build_tuning_fields(defaults: dict[str, Any], include_target: bool) -> dict
     fields[vol.Optional(CONF_HUMIDITY_SENSOR)] = sensor_sel
     fields[vol.Optional(CONF_TEMPERATURE_SENSOR)] = sensor_sel
 
+    default_tank_enabled = defaults.get(CONF_ENABLE_TANK_TRACKING)
+    if default_tank_enabled is None:
+        default_tank_enabled = defaults.get(CONF_DEVICE_CLASS, DEFAULT_DEVICE_CLASS) == "humidifier"
+    fields[vol.Required(CONF_ENABLE_TANK_TRACKING, default=bool(default_tank_enabled))] = (
+        selector.BooleanSelector()
+    )
+    fields[
+        vol.Required(
+            CONF_TANK_CAPACITY_HOURS,
+            default=defaults.get(CONF_TANK_CAPACITY_HOURS, DEFAULT_TANK_CAPACITY_HOURS),
+        )
+    ] = selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=MIN_TANK_CAPACITY_HOURS,
+            max=MAX_TANK_CAPACITY_HOURS,
+            step=STEP_TANK_CAPACITY_HOURS,
+            unit_of_measurement="h",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+    fields[
+        vol.Required(
+            CONF_LOW_WATER_THRESHOLD,
+            default=defaults.get(CONF_LOW_WATER_THRESHOLD, DEFAULT_LOW_WATER_THRESHOLD),
+        )
+    ] = selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1.0,
+            max=50.0,
+            step=1.0,
+            unit_of_measurement="%",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
     for preset_key in PRESET_MODES.values():
         fields[vol.Optional(preset_key)] = dp_box
 
@@ -220,6 +263,13 @@ class DewPointHygrostatOptionsFlow(OptionsFlow):
         """Manage tunable options."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        controller = getattr(self.config_entry, "runtime_data", None)
+        if controller is not None and getattr(controller, "tank_capacity_hours", None) is not None:
+            current[CONF_TANK_CAPACITY_HOURS] = controller.tank_capacity_hours
+        if CONF_ENABLE_TANK_TRACKING not in current:
+            current[CONF_ENABLE_TANK_TRACKING] = (
+                current.get(CONF_DEVICE_CLASS, DEFAULT_DEVICE_CLASS) == "humidifier"
+            )
 
         if user_input is not None:
             errors = _validate_bounds(user_input)

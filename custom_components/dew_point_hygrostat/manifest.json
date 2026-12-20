@@ -4,8 +4,8 @@
   "codeowners": ["@HarpalPannu"],
   "config_flow": true,
   "documentation": "https://github.com/HarpalPannu/dew-point-hygrostat",
-  "integration_type": "helper",
+  "integration_type": "device",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/HarpalPannu/dew-point-hygrostat/issues",
-  "version": "1.0.0"
+  "version": "2.0.0"
 }

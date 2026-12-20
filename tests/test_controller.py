@@ -32,10 +32,24 @@ def _install_ha_stubs() -> None:
         HUMIDIFIER = "humidifier"
         NUMBER = "number"
         SENSOR = "sensor"
+        BUTTON = "button"
+        BINARY_SENSOR = "binary_sensor"
 
     class UnitOfTemperature:
         CELSIUS = "°C"
         FAHRENHEIT = "°F"
+
+    class _InMemoryStore:
+        _buckets: dict[str, dict] = {}
+
+        def __init__(self, _hass, _version, key):
+            self.key = key
+
+        async def async_load(self):
+            return self._buckets.get(self.key)
+
+        async def async_save(self, data):
+            self._buckets[self.key] = dict(data)
 
     const.Platform = Platform
     const.UnitOfTemperature = UnitOfTemperature
@@ -63,6 +77,11 @@ def _install_ha_stubs() -> None:
     ev.async_track_state_change_event = lambda hass, ids, cb: (lambda: None)
     ev.async_track_time_interval = lambda hass, cb, iv: (lambda: None)
     dt_mod.utcnow = lambda: datetime.now(timezone.utc)
+    dt_mod.DEFAULT_TIME_ZONE = timezone.utc
+    dt_mod.parse_datetime = lambda s: datetime.fromisoformat(s) if s else None
+    dt_mod.as_utc = lambda d: d.astimezone(timezone.utc) if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    storage = types.ModuleType("homeassistant.helpers.storage")
+    storage.Store = _InMemoryStore
 
     pkg = types.ModuleType("custom_components")
     pkg.__path__ = [str(ROOT / "custom_components")]
@@ -76,6 +95,7 @@ def _install_ha_stubs() -> None:
         "homeassistant.helpers": helpers,
         "homeassistant.helpers.device_registry": dr,
         "homeassistant.helpers.event": ev,
+        "homeassistant.helpers.storage": storage,
         "homeassistant.util": util,
         "homeassistant.util.dt": dt_mod,
         "custom_components": pkg,
@@ -236,6 +256,87 @@ class TestControllerLifecycle(unittest.TestCase):
         self.assertEqual(hass.services.calls[-1][1], "turn_off")
 
 
+class TestWaterTankTracking(unittest.TestCase):
+    def test_tank_runtime_reset_capacity_and_persistence(self):
+        now = datetime.now(timezone.utc)
+        states = {
+            "sensor.air_s3_dew_point": _FakeState("12.0", {"unit_of_measurement": "°C"}),
+            "switch.humidifier_plug": _FakeState("off", last_changed=now - timedelta(minutes=10)),
+        }
+        hass = _DummyHass(states)
+        entry = _FakeEntry(
+            entry_id="tank_test_entry",
+            data={
+                "name": "Dew Point Humidifier",
+                "device_class": "humidifier",
+                "target_sensor": "sensor.air_s3_dew_point",
+                "humidifier": "switch.humidifier_plug",
+            },
+            options={
+                "target_dew_point": 12.0,
+                "min_dew_point": 4.0,
+                "max_dew_point": 22.0,
+                "dew_point_step": 0.5,
+                "dry_tolerance": 0.5,
+                "wet_tolerance": 0.5,
+                "tank_capacity_hours": 10.0,
+                "low_water_threshold": 15.0,
+            },
+        )
+        ctrl = DewPointController(hass, entry)
+        asyncio.run(ctrl.async_start())
+        self.assertTrue(ctrl.tank_tracking_enabled)
+        self.assertIsNotNone(ctrl.last_refill)
+        self.assertEqual(ctrl.water_level_pct, 100)
+        self.assertEqual(ctrl.water_hours_left, 10.0)
+        self.assertFalse(ctrl.is_low_water)
+
+        # Simulate ON -> 8.5 hours run -> OFF transition via _sync_tank_switch_state
+        t0 = datetime(2026, 12, 19, 10, 0, 0, tzinfo=timezone.utc)
+        ctrl._sync_tank_switch_state(True, t0)
+        self.assertTrue(ctrl._tank_switch_is_on)
+        changed = ctrl._sync_tank_switch_state(False, t0 + timedelta(hours=8, minutes=30))
+        self.assertTrue(changed)
+        self.assertFalse(ctrl._tank_switch_is_on)
+        self.assertAlmostEqual(ctrl.tank_runtime_hours, 8.5, places=2)
+        self.assertAlmostEqual(ctrl.water_hours_left, 1.5, places=1)
+        self.assertEqual(ctrl.water_level_pct, 15)
+        self.assertTrue(ctrl.is_low_water)
+
+        # Capacity update immediately recalculates % & hours left and persists
+        asyncio.run(ctrl.async_set_tank_capacity(20.0))
+        self.assertAlmostEqual(ctrl.water_hours_left, 11.5, places=1)
+        self.assertEqual(ctrl.water_level_pct, 57)
+        self.assertFalse(ctrl.is_low_water)
+
+        # Migration API: set exact runtime, refill timestamp, and capacity
+        asyncio.run(
+            ctrl.async_set_tank_state(
+                runtime_hours=2.5,
+                last_refill="2026-12-19T12:08:41-05:00",
+                capacity_hours=11.5,
+            )
+        )
+        self.assertAlmostEqual(ctrl.tank_runtime_hours, 2.5, places=2)
+        self.assertAlmostEqual(ctrl.water_hours_left, 9.0, places=1)
+        self.assertEqual(ctrl.water_level_pct, 78)
+        self.assertEqual(ctrl.last_refill.utctimetuple()[:5], (2026, 12, 19, 17, 8))
+
+        # Fresh controller loads persisted telemetry from Store
+        ctrl2 = DewPointController(hass, entry)
+        asyncio.run(ctrl2.async_load_storage())
+        self.assertAlmostEqual(ctrl2.tank_runtime_hours, 2.5, places=2)
+        self.assertEqual(ctrl2.tank_capacity_hours, 11.5)
+        self.assertEqual(ctrl2.last_refill, ctrl.last_refill)
+
+        # Reset button clears runtime while keeping capacity & updating refill timestamp
+        ctrl2._sync_tank_switch_state(True, t0)
+        asyncio.run(ctrl2.async_reset_water_tank())
+        self.assertAlmostEqual(ctrl2.tank_runtime_hours, 0.0, places=2)
+        self.assertEqual(ctrl2.water_level_pct, 100)
+        self.assertIsNotNone(ctrl2._tank_run_started_at)
+
+
 class TestMetadataJson(unittest.TestCase):
     def test_json_files_valid(self):
         for rel in (
@@ -246,6 +347,10 @@ class TestMetadataJson(unittest.TestCase):
         ):
             with self.subTest(file=str(rel)):
                 json.loads(rel.read_text(encoding="utf-8"))
+
+        manifest = json.loads((COMP_DIR / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["integration_type"], "device")
+        self.assertEqual(manifest["version"], "2.0.0")
 
 
 if __name__ == "__main__":

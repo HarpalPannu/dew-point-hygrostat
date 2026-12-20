@@ -22,12 +22,26 @@ from .const import (
     ATTR_DEW_POINT_UNIT,
     ATTR_DRY_TOLERANCE,
     ATTR_HUMIDIFIER_SWITCH,
+    ATTR_LAST_REFILL,
+    ATTR_LAST_REFILL_ENTITY_ID,
+    ATTR_LOW_WATER,
+    ATTR_LOW_WATER_ENTITY_ID,
     ATTR_MAX_DEW_POINT,
     ATTR_MIN_DEW_POINT,
+    ATTR_RESET_TANK_BUTTON_ENTITY_ID,
     ATTR_SAVED_TARGET_DEW_POINT,
+    ATTR_TANK_CAPACITY_ENTITY_ID,
+    ATTR_TANK_CAPACITY_HOURS,
+    ATTR_TANK_RUNTIME_ENTITY_ID,
+    ATTR_TANK_RUNTIME_HOURS,
+    ATTR_TANK_TRACKING_ENABLED,
     ATTR_TARGET_DEW_POINT,
     ATTR_TARGET_DEW_POINT_ENTITY_ID,
     ATTR_TARGET_SENSOR,
+    ATTR_WATER_HOURS_LEFT,
+    ATTR_WATER_HOURS_LEFT_ENTITY_ID,
+    ATTR_WATER_LEVEL,
+    ATTR_WATER_LEVEL_ENTITY_ID,
     ATTR_WET_TOLERANCE,
 )
 from .controller import (
@@ -165,7 +179,26 @@ class DewPointHygrostatEntity(HumidifierEntity, RestoreEntity):
             ATTR_TARGET_SENSOR: c.target_sensor,
             ATTR_HUMIDIFIER_SWITCH: c.switch_entity_id,
             ATTR_TARGET_DEW_POINT_ENTITY_ID: c.target_number_entity_id,
+            ATTR_TANK_TRACKING_ENABLED: c.tank_tracking_enabled,
         }
+        if c.tank_tracking_enabled:
+            attrs.update(
+                {
+                    ATTR_WATER_LEVEL: c.water_level_pct,
+                    ATTR_WATER_HOURS_LEFT: c.water_hours_left,
+                    ATTR_TANK_RUNTIME_HOURS: c.tank_runtime_hours,
+                    ATTR_TANK_CAPACITY_HOURS: c.tank_capacity_hours,
+                    ATTR_LAST_REFILL: c.last_refill.isoformat() if c.last_refill is not None else None,
+                    ATTR_LOW_WATER: c.is_low_water,
+                    ATTR_WATER_LEVEL_ENTITY_ID: c.water_level_entity_id,
+                    ATTR_WATER_HOURS_LEFT_ENTITY_ID: c.water_hours_left_entity_id,
+                    ATTR_TANK_RUNTIME_ENTITY_ID: c.tank_runtime_entity_id,
+                    ATTR_TANK_CAPACITY_ENTITY_ID: c.tank_capacity_entity_id,
+                    ATTR_LAST_REFILL_ENTITY_ID: c.last_refill_entity_id,
+                    ATTR_RESET_TANK_BUTTON_ENTITY_ID: c.reset_tank_button_entity_id,
+                    ATTR_LOW_WATER_ENTITY_ID: c.low_water_entity_id,
+                }
+            )
         if c.saved_target_dew_point is not None:
             attrs[ATTR_SAVED_TARGET_DEW_POINT] = c.saved_target_dew_point
         return attrs

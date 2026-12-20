@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import math
 from typing import TYPE_CHECKING, Any
@@ -28,20 +28,28 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+try:
+    from homeassistant.helpers.storage import Store
+except ImportError:  # pragma: no cover - fallback for minimal test stubs
+    Store = None  # type: ignore[assignment]
+
 from .const import (
     ATTR_SAVED_TARGET_DEW_POINT,
     ATTR_TARGET_DEW_POINT,
     CONF_DEVICE_CLASS,
     CONF_DEW_POINT_STEP,
     CONF_DRY_TOLERANCE,
+    CONF_ENABLE_TANK_TRACKING,
     CONF_HUMIDIFIER,
     CONF_HUMIDITY_SENSOR,
     CONF_INITIAL_STATE,
     CONF_KEEP_ALIVE,
+    CONF_LOW_WATER_THRESHOLD,
     CONF_MAX_DEW_POINT,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_DEW_POINT,
     CONF_SENSOR_STALE_DURATION,
+    CONF_TANK_CAPACITY_HOURS,
     CONF_TARGET_DEW_POINT,
     CONF_TARGET_SENSOR,
     CONF_TEMPERATURE_SENSOR,
@@ -50,13 +58,18 @@ from .const import (
     DEFAULT_DEW_POINT_STEP,
     DEFAULT_DRY_TOLERANCE,
     DEFAULT_INITIAL_STATE,
+    DEFAULT_LOW_WATER_THRESHOLD,
     DEFAULT_MAX_DEW_POINT,
     DEFAULT_MIN_DEW_POINT,
     DEFAULT_NAME,
+    DEFAULT_TANK_CAPACITY_HOURS,
     DEFAULT_TARGET_DEW_POINT,
     DEFAULT_WET_TOLERANCE,
     DOMAIN,
+    MAX_TANK_CAPACITY_HOURS,
+    MIN_TANK_CAPACITY_HOURS,
     PRESET_MODES,
+    STEP_TANK_CAPACITY_HOURS,
 )
 
 if TYPE_CHECKING:
@@ -143,6 +156,34 @@ def parse_float(state_obj: State | None) -> float | None:
     return val if math.isfinite(val) else None
 
 
+def parse_utc_datetime(value: datetime | str | None) -> datetime | None:
+    """Parse a datetime or ISO string into a UTC-aware datetime."""
+    if value is None or value == "":
+        return None
+    dt: datetime | None = None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        raw = str(value).strip()
+        parse_fn = getattr(dt_util, "parse_datetime", None)
+        if callable(parse_fn):
+            dt = parse_fn(raw)
+        if dt is None:
+            try:
+                dt = datetime.fromisoformat(raw.replace(" ", "T") if " " in raw and "T" not in raw else raw)
+            except ValueError:
+                return None
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        local_tz = getattr(dt_util, "DEFAULT_TIME_ZONE", None) or datetime.now().astimezone().tzinfo
+        dt = dt.replace(tzinfo=local_tz)
+    as_utc_fn = getattr(dt_util, "as_utc", None)
+    if callable(as_utc_fn):
+        return as_utc_fn(dt)
+    return dt.astimezone(timezone.utc)
+
+
 def evaluate_hygrostat_action(
     is_on: bool,
     device_class: str,
@@ -201,6 +242,22 @@ class DewPointController:
         self.keep_alive: timedelta | None = parse_duration(cfg.get(CONF_KEEP_ALIVE))
         self.sensor_stale_duration: timedelta | None = parse_duration(cfg.get(CONF_SENSOR_STALE_DURATION))
 
+        raw_tank_enabled = cfg.get(CONF_ENABLE_TANK_TRACKING)
+        self.tank_tracking_enabled: bool = (
+            bool(raw_tank_enabled)
+            if raw_tank_enabled is not None
+            else self.device_class_str == "humidifier"
+        )
+        cap_raw = cfg.get(CONF_TANK_CAPACITY_HOURS, DEFAULT_TANK_CAPACITY_HOURS)
+        self._configured_tank_capacity: float = round(
+            clamp(float(cap_raw), MIN_TANK_CAPACITY_HOURS, MAX_TANK_CAPACITY_HOURS) / STEP_TANK_CAPACITY_HOURS
+        ) * STEP_TANK_CAPACITY_HOURS
+        self.tank_capacity_hours: float = self._configured_tank_capacity
+        self.low_water_threshold: float = round(
+            clamp(float(cfg.get(CONF_LOW_WATER_THRESHOLD, DEFAULT_LOW_WATER_THRESHOLD)), 1.0, 50.0),
+            1,
+        )
+
         self.presets: dict[str, float] = {}
         for mode_name, conf_key in PRESET_MODES.items():
             raw_p = cfg.get(conf_key)
@@ -228,6 +285,21 @@ class DewPointController:
 
         self.humidifier_entity_id: str | None = None
         self.target_number_entity_id: str | None = None
+        self.water_level_entity_id: str | None = None
+        self.water_hours_left_entity_id: str | None = None
+        self.tank_runtime_entity_id: str | None = None
+        self.tank_capacity_entity_id: str | None = None
+        self.last_refill_entity_id: str | None = None
+        self.reset_tank_button_entity_id: str | None = None
+        self.low_water_entity_id: str | None = None
+
+        self._tank_runtime_base_seconds: float = 0.0
+        self._tank_run_started_at: datetime | None = None
+        self._tank_switch_is_on: bool = False
+        self.last_refill: datetime | None = None
+        self._storage_loaded: bool = False
+        self._last_tank_save: datetime | None = None
+        self._store: Any = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}") if Store is not None else None
 
         self._switch_is_on: bool = False
         self._last_switch_change: datetime | None = None
@@ -238,22 +310,134 @@ class DewPointController:
         self._unsub_keep_alive: CALLBACK_TYPE | None = None
         self._unsub_cycle_timer: CALLBACK_TYPE | None = None
         self._unsub_stale_timer: CALLBACK_TYPE | None = None
+        self._unsub_tank_ticker: CALLBACK_TYPE | None = None
         self._started: bool = False
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Shared device metadata for humidifier, target number, and delta sensor."""
+        """Shared device metadata for humidifier, target number, sensors, and tank controls."""
         return DeviceInfo(
             identifiers={(DOMAIN, self.entry.entry_id)},
             name=self.name,
             manufacturer="Dew Point Hygrostat",
-            model="Dew Point Controller",
+            model="Dew Point Hygrostat & Tank Controller",
         )
 
     @property
     def switch_is_on(self) -> bool:
         """Return live state of controlled switch/fan entity."""
         return self._switch_is_on
+
+    def _current_runtime_seconds(self, now: datetime | None = None) -> float:
+        """Compute total elapsed tank runtime seconds without mutating run-start markers."""
+        ref_now = now or dt_util.utcnow()
+        active = 0.0
+        if self._tank_run_started_at is not None:
+            active = max(0.0, (ref_now - self._tank_run_started_at).total_seconds())
+        return max(0.0, self._tank_runtime_base_seconds + active)
+
+    @property
+    def tank_runtime_hours(self) -> float:
+        """Return cumulative humidifier runtime in hours since the last refill."""
+        return round(self._current_runtime_seconds() / 3600.0, 2)
+
+    @property
+    def water_hours_left(self) -> float:
+        """Return estimated remaining tank runtime hours."""
+        return round(max(0.0, self.tank_capacity_hours - (self._current_runtime_seconds() / 3600.0)), 1)
+
+    @property
+    def water_level_pct(self) -> int:
+        """Return remaining water percentage (0-100)."""
+        if self.tank_capacity_hours <= 0:
+            return 0
+        used_hours = self._current_runtime_seconds() / 3600.0
+        pct = (1.0 - (used_hours / self.tank_capacity_hours)) * 100.0
+        return int(round(clamp(pct, 0.0, 100.0)))
+
+    @property
+    def is_low_water(self) -> bool:
+        """Return True when remaining water percentage is at or below threshold."""
+        return self.water_level_pct <= self.low_water_threshold
+
+    def _schedule_save(self) -> None:
+        """Schedule storage persistence asynchronously when supported by hass."""
+        if self._store is not None and hasattr(self.hass, "async_create_task"):
+            self.hass.async_create_task(self.async_save_storage())
+
+    async def async_load_storage(self) -> None:
+        """Load persisted controller & water tank state from HA Store."""
+        if self._store is None:
+            return
+        data = await self._store.async_load()
+        if not isinstance(data, dict):
+            return
+        self._storage_loaded = True
+        if isinstance(data.get("is_on"), bool):
+            self.is_on = data["is_on"]
+        if (tdp := data.get("target_dew_point")) is not None:
+            try:
+                val = float(tdp)
+                if math.isfinite(val):
+                    self.target_dew_point = clamp(val, self.min_dew_point, self.max_dew_point)
+            except (TypeError, ValueError):
+                pass
+        if "saved_target_dew_point" in data:
+            saved = data.get("saved_target_dew_point")
+            if saved is None:
+                self.saved_target_dew_point = None
+            else:
+                try:
+                    sval = float(saved)
+                    if math.isfinite(sval):
+                        self.saved_target_dew_point = clamp(sval, self.min_dew_point, self.max_dew_point)
+                except (TypeError, ValueError):
+                    pass
+        if (mode := data.get("mode")) in self.available_modes:
+            self.mode = mode
+        if (rt_sec := data.get("tank_runtime_seconds")) is not None:
+            try:
+                rval = float(rt_sec)
+                if math.isfinite(rval):
+                    self._tank_runtime_base_seconds = max(0.0, rval)
+            except (TypeError, ValueError):
+                pass
+        if (refill := parse_utc_datetime(data.get("last_refill"))) is not None:
+            self.last_refill = refill
+        stored_opt_cap = data.get("options_tank_capacity_hours")
+        if (
+            stored_opt_cap is not None
+            and abs(float(stored_opt_cap) - self._configured_tank_capacity) < _FLOAT_EPS
+            and data.get("tank_capacity_hours") is not None
+        ):
+            try:
+                cval = float(data["tank_capacity_hours"])
+                if math.isfinite(cval):
+                    self.tank_capacity_hours = (
+                        round(clamp(cval, MIN_TANK_CAPACITY_HOURS, MAX_TANK_CAPACITY_HOURS) / STEP_TANK_CAPACITY_HOURS)
+                        * STEP_TANK_CAPACITY_HOURS
+                    )
+            except (TypeError, ValueError):
+                pass
+
+    async def async_save_storage(self) -> None:
+        """Persist controller & water tank state to HA Store."""
+        if self._store is None:
+            return
+        now = dt_util.utcnow()
+        payload = {
+            "is_on": self.is_on,
+            "target_dew_point": self.target_dew_point,
+            "saved_target_dew_point": self.saved_target_dew_point,
+            "mode": self.mode,
+            "tank_runtime_seconds": round(self._current_runtime_seconds(now), 2),
+            "last_refill": self.last_refill.isoformat() if self.last_refill is not None else None,
+            "tank_capacity_hours": self.tank_capacity_hours,
+            "options_tank_capacity_hours": self._configured_tank_capacity,
+        }
+        await self._store.async_save(payload)
+        self._last_tank_save = now
+        self._storage_loaded = True
 
     @property
     def available_modes(self) -> list[str]:
@@ -280,7 +464,7 @@ class DewPointController:
 
     def restore_state(self, last_state: State | None) -> None:
         """Restore power state, target dew point, saved target, and preset mode."""
-        if last_state is None:
+        if self._storage_loaded or last_state is None:
             return
         if last_state.state in (STATE_ON, "off"):
             self.is_on = last_state.state == STATE_ON
@@ -301,6 +485,7 @@ class DewPointController:
                 pass
         if (mode := attrs.get("mode")) in self.available_modes:
             self.mode = mode
+        self._schedule_save()
 
     async def async_start(self) -> None:
         """Attach state listeners, read initial states, and start control timers."""
@@ -324,17 +509,49 @@ class DewPointController:
             )
 
         self._sync_from_states()
+        if self.tank_tracking_enabled and self.last_refill is None:
+            self.last_refill = dt_util.utcnow()
+            await self.async_save_storage()
         await self._async_operate(force=False)
         self.notify_listeners()
 
     async def async_cleanup(self) -> None:
-        """Detach listeners and cancel pending timers on unload."""
-        for attr in ("_unsub_track", "_unsub_keep_alive", "_unsub_cycle_timer", "_unsub_stale_timer"):
+        """Detach listeners, flush active tank runtime, and cancel pending timers on unload."""
+        for attr in ("_unsub_track", "_unsub_keep_alive", "_unsub_cycle_timer", "_unsub_stale_timer", "_unsub_tank_ticker"):
             unsub = getattr(self, attr, None)
             if unsub is not None:
                 unsub()
                 setattr(self, attr, None)
+        if self._tank_run_started_at is not None:
+            now = dt_util.utcnow()
+            self._tank_runtime_base_seconds += max(0.0, (now - self._tank_run_started_at).total_seconds())
+            self._tank_run_started_at = None
+        self._tank_switch_is_on = False
+        await self.async_save_storage()
         self._started = False
+
+    def _sync_tank_switch_state(self, actual_sw_on: bool, now: datetime) -> bool:
+        """Track real switch ON/OFF transitions for accurate tank runtime accrual."""
+        if not self.tank_tracking_enabled:
+            return False
+        if actual_sw_on and not self._tank_switch_is_on:
+            self._tank_switch_is_on = True
+            self._tank_run_started_at = now
+            if self._unsub_tank_ticker is None:
+                self._unsub_tank_ticker = async_track_time_interval(
+                    self.hass, self._async_tank_tick_cb, timedelta(seconds=60)
+                )
+            return False
+        if not actual_sw_on and self._tank_switch_is_on:
+            if self._tank_run_started_at is not None:
+                self._tank_runtime_base_seconds += max(0.0, (now - self._tank_run_started_at).total_seconds())
+                self._tank_run_started_at = None
+            self._tank_switch_is_on = False
+            if self._unsub_tank_ticker is not None:
+                self._unsub_tank_ticker()
+                self._unsub_tank_ticker = None
+            return True
+        return False
 
     def _sync_from_states(self) -> None:
         """Refresh cached sensor and switch states from hass.states."""
@@ -349,8 +566,12 @@ class DewPointController:
             self._arm_stale_timer()
 
         sw_state = states.get(self.switch_entity_id)
-        new_sw_on = bool(sw_state and sw_state.state == STATE_ON)
+        actual_sw_on = bool(sw_state and sw_state.state == STATE_ON)
         now = dt_util.utcnow()
+        if self._sync_tank_switch_state(actual_sw_on, now):
+            self._schedule_save()
+
+        new_sw_on = actual_sw_on
         if (
             self._pending_cmd_until is not None
             and now < self._pending_cmd_until
@@ -407,6 +628,12 @@ class DewPointController:
             await self._async_call_switch(False)
             self.notify_listeners()
 
+    async def _async_tank_tick_cb(self, _now: datetime) -> None:
+        """Refresh tank sensors every minute while active and checkpoint to Store every 5 min."""
+        self.notify_listeners()
+        if self._last_tank_save is None or (_now - self._last_tank_save).total_seconds() >= 300:
+            await self.async_save_storage()
+
     async def _async_cycle_timer_cb(self, _now: datetime) -> None:
         """Re-evaluate hysteresis once min_cycle_duration has elapsed."""
         self._unsub_cycle_timer = None
@@ -454,6 +681,7 @@ class DewPointController:
         self.is_on = True
         self._sync_from_states()
         await self._async_operate(force=True)
+        await self.async_save_storage()
         self.notify_listeners()
 
     async def async_turn_off(self) -> None:
@@ -463,6 +691,7 @@ class DewPointController:
             self._unsub_cycle_timer()
             self._unsub_cycle_timer = None
         await self._async_operate(force=True)
+        await self.async_save_storage()
         self.notify_listeners()
 
     async def async_set_target_dew_point(self, value: float, *, from_preset: bool = False) -> None:
@@ -476,6 +705,46 @@ class DewPointController:
             self.saved_target_dew_point = None
         self._sync_from_states()
         await self._async_operate(force=False)
+        await self.async_save_storage()
+        self.notify_listeners()
+
+    async def async_set_tank_capacity(self, hours: float) -> None:
+        """Update rated water tank runtime capacity (hours) and persist."""
+        snapped = round(clamp(float(hours), MIN_TANK_CAPACITY_HOURS, MAX_TANK_CAPACITY_HOURS) / STEP_TANK_CAPACITY_HOURS) * STEP_TANK_CAPACITY_HOURS
+        self.tank_capacity_hours = round(snapped, 1)
+        await self.async_save_storage()
+        self.notify_listeners()
+
+    async def async_reset_water_tank(self) -> None:
+        """Mark tank refilled: reset runtime counter to 0 and record refill timestamp."""
+        now = dt_util.utcnow()
+        self._tank_runtime_base_seconds = 0.0
+        self.last_refill = now
+        self._tank_run_started_at = now if self._tank_switch_is_on else None
+        await self.async_save_storage()
+        self.notify_listeners()
+
+    async def async_set_tank_state(
+        self,
+        *,
+        runtime_hours: float | None = None,
+        last_refill: datetime | str | None = None,
+        capacity_hours: float | None = None,
+    ) -> None:
+        """Manually migrate or adjust tank runtime, refill timestamp, and capacity."""
+        if runtime_hours is not None:
+            self._tank_runtime_base_seconds = max(0.0, float(runtime_hours) * 3600.0)
+            if self._tank_switch_is_on:
+                self._tank_run_started_at = dt_util.utcnow()
+        if last_refill is not None:
+            parsed = parse_utc_datetime(last_refill)
+            if parsed is None:
+                raise ValueError(f"Invalid last_refill timestamp: {last_refill}")
+            self.last_refill = parsed
+        if capacity_hours is not None:
+            snapped = round(clamp(float(capacity_hours), MIN_TANK_CAPACITY_HOURS, MAX_TANK_CAPACITY_HOURS) / STEP_TANK_CAPACITY_HOURS) * STEP_TANK_CAPACITY_HOURS
+            self.tank_capacity_hours = round(snapped, 1)
+        await self.async_save_storage()
         self.notify_listeners()
 
     async def async_set_mode(self, mode: str) -> None:
@@ -489,6 +758,7 @@ class DewPointController:
                 self.saved_target_dew_point = None
                 await self.async_set_target_dew_point(restored, from_preset=True)
             else:
+                await self.async_save_storage()
                 self.notify_listeners()
             return
 

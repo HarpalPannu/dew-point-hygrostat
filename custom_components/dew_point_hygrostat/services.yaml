@@ -16,3 +16,48 @@ set_target_dew_point:
           max: 40
           step: 0.1
           mode: box
+
+reset_water_tank:
+  name: Reset water tank
+  description: Reset tracked tank runtime to 0 h and mark the tank refilled now.
+  target:
+    entity:
+      integration: dew_point_hygrostat
+      domain: humidifier
+
+set_tank_state:
+  name: Set tank state
+  description: Manually set or migrate tracked water tank runtime, last refill time, or capacity.
+  target:
+    entity:
+      integration: dew_point_hygrostat
+      domain: humidifier
+  fields:
+    runtime_hours:
+      name: Runtime hours used
+      description: Cumulative hours run since the last refill.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          unit_of_measurement: h
+          mode: box
+    last_refill:
+      name: Last refill timestamp
+      description: ISO-8601 timestamp (or YYYY-MM-DD HH:MM:SS) when the tank was last refilled.
+      required: false
+      selector:
+        text:
+    capacity_hours:
+      name: Tank capacity hours
+      description: Rated tank runtime hours per fill.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 72
+          step: 0.5
+          unit_of_measurement: h
+          mode: box
